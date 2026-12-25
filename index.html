@@ -198,8 +198,7 @@
         var email = String(payload.email || "").toLowerCase();
         var ev = payload.email_verified === true || payload.email_verified === "true";
         if (!email || !ev) throw new Error("email");
-        var okDomain = (payload.hd && String(payload.hd).toLowerCase() === ALLOWED_DOMAIN) || email.endsWith("@" + ALLOWED_DOMAIN);
-        if (!okDomain) { var e = new Error("domain"); e.code = "DOMAIN"; throw e; }
+        if (!isAllowedEmail(email)) { var e = new Error("domain"); e.code = "DOMAIN"; throw e; }
         return { email: email, name: payload.name || payload.given_name || email.split("@")[0] };
       }
 
@@ -211,6 +210,12 @@
       function isAdmin(email) {
         var list = (window.ADMIN_EMAILS || []).map(function (e) { return String(e).toLowerCase(); });
         return list.indexOf(String(email || "").toLowerCase()) !== -1;
+      }
+      function isAllowedEmail(email) {
+        email = String(email || "").toLowerCase();
+        if (email.endsWith("@" + ALLOWED_DOMAIN)) return true;
+        var extra = (window.EXTRA_ALLOWED_EMAILS || []).map(function (e) { return String(e).toLowerCase(); });
+        return extra.indexOf(email) !== -1;
       }
       function seedCurrentUser(name, email) {
         var admin = isAdmin(email);
@@ -246,7 +251,7 @@
       }
 
       function storedAuth() {
-        try { var a = JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); if (a && a.email && a.exp && Date.now() < a.exp && String(a.email).toLowerCase().endsWith("@" + ALLOWED_DOMAIN)) return a; } catch (e) {} return null;
+        try { var a = JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); if (a && a.email && a.exp && Date.now() < a.exp && isAllowedEmail(a.email)) return a; } catch (e) {} return null;
       }
 
       window.__mkOnCredential = function (resp) {
