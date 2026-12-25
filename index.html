@@ -70,7 +70,7 @@
       var CLIENT_ID = window.GOOGLE_CLIENT_ID || "934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com";
       var ALLOWED_DOMAIN = "ielev.k12.tr";
       var AUTH_KEY = "mk_ielev_auth";
-      var AUTH_TTL = 12 * 60 * 60 * 1000; // 12h
+      var AUTH_TTL = 30 * 24 * 60 * 60 * 1000; // 30 gün (oturum kalıcı kalsın)
 
       var errEl = document.getElementById("mk-error");
       function showError(m) { errEl.textContent = m; errEl.classList.add("show"); }
@@ -233,9 +233,11 @@
       }
 
       // When the app logs out, drop our auth too and return to the gate.
+      // Guarded: only AFTER our app booted, and only once (no reload loop).
+      var loggedOut = false;
       try {
         var _rm = localStorage.removeItem.bind(localStorage);
-        localStorage.removeItem = function (k) { _rm(k); if (k === "current_user") { try { _rm(AUTH_KEY); } catch (e) {} try { location.reload(); } catch (e) {} } };
+        localStorage.removeItem = function (k) { _rm(k); if (k === "current_user" && booted && !loggedOut) { loggedOut = true; try { _rm(AUTH_KEY); } catch (e) {} try { location.reload(); } catch (e) {} } };
       } catch (e) {}
 
       var booted = false;
@@ -285,7 +287,21 @@
         if (a) { bootApp(a.name, a.email); return; }
         var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 120) clearInterval(t); }, 100);
       }
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+      // config.js'i HER açılışta taze çek (admin listesi / anahtar değişiklikleri
+      // tarayıcı önbelleğine takılmadan anında geçerli olsun). Hata olursa
+      // <head>'deki statik config.js değerleriyle devam eder.
+      function loadFreshConfigThen(cb) {
+        var done = false; function go() { if (done) return; done = true; cb(); }
+        try {
+          var s = document.createElement("script");
+          s.src = "./config.js?v=" + Date.now();
+          s.onload = go; s.onerror = go;
+          document.head.appendChild(s);
+          setTimeout(go, 4000); // ağ yavaşsa yine de başla
+        } catch (e) { go(); }
+      }
+      function start() { loadFreshConfigThen(init); }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
     })();
     </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
